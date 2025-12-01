@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Students</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/modern.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    .layout{display:grid; grid-template-columns: 1.3fr .7fr; gap:16px}
+    .toolbar{display:flex; gap:8px; align-items:center; margin: 8px 0}
+    .table{width:100%; border-collapse: collapse}
+    .table th,.table td{border-bottom:1px solid var(--border); padding:10px; text-align:left; color:var(--text)}
+    .table th{color:var(--muted)}
+    .pill{display:inline-block; padding:2px 8px; border-radius:9999px; font-size:12px; background:rgba(99,102,241,.15); color:#c7d2fe}
+    .section-title{display:flex; align-items:center; justify-content:space-between}
+    .small{font-size:12px; color:var(--muted)}
+    .input{background:#0b1224;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 10px;width:100%}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="section-title">
+      <h1><i class="fas fa-users-cog"></i> Manage Students</h1>
+      <div class="nav-links">
+        <a href="admin.html"><i class="fas fa-chart-bar"></i> Admin</a> |
+        <a href="index.html"><i class="fas fa-home"></i> Home</a>
+      </div>
+    </div>
+
+    <div id="statusMessage" class="hidden"></div>
+
+    <div class="card" style="padding:12px; margin-bottom:16px;">
+      <div class="toolbar">
+        <input id="search" class="input" type="text" placeholder="Search name / phone / IC / class / subject" />
+        <button id="searchBtn" class="btn btn-primary"><i class="fas fa-search"></i> Search</button>
+        <button id="refreshBtn" class="btn btn-secondary"><i class="fas fa-rotate"></i> Refresh</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="card" style="padding:12px;">
+        <h3><i class="fas fa-list"></i> Students</h3>
+        <table class="table" id="studentsTable">
+          <thead>
+            <tr>
+              <th>Student ID</th>
+              <th>Name</th>
+              <th>Phone</th>
+              <th>IC</th>
+              <th>Gender</th>
+              <th>Class</th>
+              <th>Subject</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="studentsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card" style="padding:12px;">
+        <h3><i class="fas fa-user-edit"></i> Edit Student</h3>
+        <div class="small">Select a student from the list to edit</div>
+        <form id="editForm" style="margin-top:8px;">
+          <input type="hidden" id="studentId">
+          <div class="form-group"><label>Student ID</label><input id="sid" class="input" readonly></div>
+          <div class="form-group"><label>Name</label><input id="name" class="input" required></div>
+          <div class="form-group"><label>Age</label><input id="age" class="input" type="number" min="1" max="150" required></div>
+          <div class="form-group"><label>Phone</label><input id="phone" class="input" required></div>
+          <div class="form-group"><label>IC</label><input id="ic" class="input"></div>
+          <div class="form-group"><label>Gender</label>
+            <select id="sex" class="input">
+              <option value="">-</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Class</label><input id="class" class="input"></div>
+          <div class="form-group"><label>Subject</label>
+            <select id="subject" class="input">
+              <option value="">-</option>
+              <option value="programming">Programming</option>
+              <option value="electronic">Electronic</option>
+              <option value="social media">Social Media</option>
+            </select>
+          </div>
+          <div class="toolbar">
+            <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Save</button>
+            <button type="button" id="deleteBtn" class="btn btn-secondary"><i class="fas fa-trash"></i> Delete</button>
+          </div>
+        </form>
+
+        <h3 style="margin-top:16px;"><i class="fas fa-calendar-check"></i> Attendance</h3>
+        <div class="small">Recent records</div>
+        <div id="attList" class="list" style="max-height:300px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const statusMessage = document.getElementById('statusMessage');
+    function showMessage(message, type = 'info') {
+      statusMessage.className = `status-message status-${type}`;
+      statusMessage.innerHTML = `<i class="fas fa-${getIcon(type)}"></i> ${message}`;
+      statusMessage.classList.remove('hidden');
+    }
+    function getIcon(type) { const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' }; return icons[type] || 'info-circle'; }
+
+    const qEl = document.getElementById('search');
+    const searchBtn = document.getElementById('searchBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const studentsBody = document.getElementById('studentsBody');
+
+    const editForm = document.getElementById('editForm');
+    const idEl = document.getElementById('studentId');
+    const sidEl = document.getElementById('sid');
+    const nameEl = document.getElementById('name');
+    const ageEl = document.getElementById('age');
+    const phoneEl = document.getElementById('phone');
+    const icEl = document.getElementById('ic');
+    const sexEl = document.getElementById('sex');
+    const classEl = document.getElementById('class');
+    const subjectEl = document.getElementById('subject');
+    const deleteBtn = document.getElementById('deleteBtn');
+    const attList = document.getElementById('attList');
+
+    async function listStudents(){
+      const params = new URLSearchParams();
+      if (qEl.value.trim()) params.set('q', qEl.value.trim());
+      const res = await fetch('api/students_list.php?'+params.toString());
+      const data = await res.json();
+      if (!data.success) { showMessage(data.message||'Failed to load students','error'); return; }
+      renderStudents(data.data||[]);
+    }
+
+    function renderStudents(rows){
+      studentsBody.innerHTML = '';
+      rows.forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${r.student_id||''}</td>
+          <td><strong>${r.name}</strong></td>
+          <td>${r.phone||''}</td>
+          <td>${r.ic||''}</td>
+          <td>${r.sex||''}</td>
+          <td>${r.class||''}</td>
+          <td><span class="pill">${r.subject||''}</span></td>
+          <td><button class="btn btn-secondary btn-sm" data-id="${r.id}"><i class="fas fa-pen"></i> Edit</button></td>
+        `;
+        tr.querySelector('button').addEventListener('click', ()=> loadStudent(r.id));
+        studentsBody.appendChild(tr);
+      });
+    }
+
+    async function loadStudent(id){
+      const res = await fetch('api/student_get.php?id='+id);
+      const data = await res.json();
+      if (!data.success) { showMessage(data.message||'Failed to load student','error'); return; }
+      const s = data.data;
+      idEl.value = s.id; sidEl.value = s.student_id||''; nameEl.value = s.name||''; ageEl.value = s.age||''; phoneEl.value = s.phone||'';
+      icEl.value = s.ic||''; sexEl.value = s.sex||''; classEl.value = s.class||''; subjectEl.value = s.subject||'';
+      loadAttendance(s.id);
+    }
+
+    async function loadAttendance(userId){
+      attList.innerHTML = '';
+      const res = await fetch('api/student_attendance.php?user_id='+userId+'&limit=100');
+      const data = await res.json();
+      if (!data.success) { attList.innerHTML = '<div class="list-item">No records</div>'; return; }
+      const rows = data.data||[];
+      if (!rows.length) { attList.innerHTML = '<div class="list-item">No records</div>'; return; }
+      rows.forEach(r=>{
+        const el = document.createElement('div');
+        const badge = r.status==='late' ? 'warning':'success';
+        el.className='list-item';
+        el.innerHTML = `
+          <div>
+            <div><strong>${r.date}</strong> <span class="pill">${r.subject||''}</span></div>
+            <div class="small">Class: ${r.class||'-'}</div>
+          </div>
+          <div style="text-align:right;">
+            <div>${r.time_in||'-'} ${r.time_out?('- '+r.time_out):''}</div>
+            <div class="badge ${badge}">${r.status==='late'?'Late':'On Time'}</div>
+          </div>
+        `;
+        attList.appendChild(el);
+      });
+    }
+
+    editForm.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      if (!idEl.value) { showMessage('Select a student first','error'); return; }
+      const payload = {
+        id: idEl.value,
+        name: nameEl.value.trim(),
+        age: ageEl.value,
+        phone: phoneEl.value.trim(),
+        ic: icEl.value.trim(),
+        sex: sexEl.value,
+        class: classEl.value.trim(),
+        subject: subjectEl.value
+      };
+      const res = await fetch('api/student_update.php',{
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.success) { showMessage(data.message||'Update failed','error'); return; }
+      showMessage('Student updated','success');
+      listStudents();
+    });
+
+    deleteBtn.addEventListener('click', async ()=>{
+      if (!idEl.value) { showMessage('Select a student first','error'); return; }
+      if (!confirm('Delete this student and their attendance?')) return;
+      const res = await fetch('api/student_delete.php', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id: idEl.value}) });
+      const data = await res.json();
+      if (!data.success) { showMessage(data.message||'Delete failed','error'); return; }
+      showMessage('Student deleted','success');
+      idEl.value=''; editForm.reset(); attList.innerHTML='';
+      listStudents();
+    });
+
+    searchBtn.addEventListener('click', listStudents);
+    refreshBtn.addEventListener('click', ()=>{ qEl.value=''; listStudents(); });
+
+    // initial
+    listStudents();
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Protect uploads directory - Apache 2.4+ syntax
+# Only allow access to image files
+<FilesMatch "\.(jpg|jpeg|png|gif)$">
+    Require all granted
+</FilesMatch>
+
+<FilesMatch "^(?!.*\.(jpg|jpeg|png|gif)$).*$">
+    Require all denied
+</FilesMatch>

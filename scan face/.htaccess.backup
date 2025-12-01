@@ -1,0 +1,4 @@
+# Minimal .htaccess - Use this if the main one causes errors
+# Just set default index
+DirectoryIndex index.html index.php
+

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Face Detection Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        video {
+            width: 100%;
+            max-width: 640px;
+            border-radius: 10px;
+            background: #000;
+        }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .video-container {
+            position: relative;
+            display: inline-block;
+            margin: 20px 0;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 16px;
+        }
+        button:hover { background: #764ba2; }
+        button:disabled { background: #ccc; }
+        .status {
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+        .info { background: #e3f2fd; color: #1565c0; }
+        .success { background: #e8f5e9; color: #2e7d32; }
+        .error { background: #ffebee; color: #c62828; }
+        .warning { background: #fff3cd; color: #856404; }
+        pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Face Detection Quick Test</h1>
+        
+        <div id="status" class="status info">Click "Start Test" to begin</div>
+
+        <div class="video-container">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <div>
+            <button id="startBtn" onclick="startTest()">🚀 Start Test</button>
+            <button id="stopBtn" onclick="stopTest()" disabled>⏹️ Stop</button>
+            <button onclick="checkDatabase()">📊 Check Database</button>
+            <button onclick="location.href='register.html'">📝 Register</button>
+            <button onclick="location.href='recognize.html'">🔍 Recognize</button>
+        </div>
+
+        <div id="detectionLog" style="margin-top: 20px;"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const statusDiv = document.getElementById('status');
+        const detectionLog = document.getElementById('detectionLog');
+        let detectionInterval;
+        let modelsLoaded = false;
+
+        function updateStatus(message, type = 'info') {
+            statusDiv.className = `status ${type}`;
+            statusDiv.innerHTML = message;
+            console.log(message);
+        }
+
+        function log(message) {
+            const time = new Date().toLocaleTimeString();
+            detectionLog.innerHTML = `<pre>[${time}] ${message}</pre>` + detectionLog.innerHTML;
+        }
+
+        async function startTest() {
+            try {
+                document.getElementById('startBtn').disabled = true;
+                updateStatus('⏳ Step 1: Loading face-api.js models from CDN...', 'info');
+                log('Loading models from CDN...');
+
+                if (!modelsLoaded) {
+                    const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+                    
+                    await Promise.all([
+                        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+                        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+                        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+                        faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL)
+                    ]);
+                    
+                    modelsLoaded = true;
+                    log('✅ Models loaded successfully!');
+                }
+
+                updateStatus('✅ Step 2: Starting camera...', 'success');
+                log('Requesting camera access...');
+
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 1280, height: 720, facingMode: 'user' },
+                    audio: false
+                });
+
+                video.srcObject = stream;
+                await video.play();
+                log('✅ Camera started!');
+
+                updateStatus('🔍 Step 3: Detecting faces... (Look at the camera)', 'warning');
+                document.getElementById('stopBtn').disabled = false;
+
+                // Start detection
+                detectionInterval = setInterval(async () => {
+                    if (video.readyState === 4) {
+                        const detection = await faceapi
+                            .detectSingleFace(video, new faceapi.SsdMobilenetv1Options())
+                            .withFaceLandmarks()
+                            .withFaceDescriptor();
+
+                        // Match canvas size to video
+                        canvas.width = video.videoWidth;
+                        canvas.height = video.videoHeight;
+                        const ctx = canvas.getContext('2d');
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                        if (detection) {
+                            // Draw detection
+                            const displaySize = { width: video.videoWidth, height: video.videoHeight };
+                            const resizedDetection = faceapi.resizeResults(detection, displaySize);
+                            
+                            faceapi.draw.drawDetections(canvas, resizedDetection);
+                            faceapi.draw.drawFaceLandmarks(canvas, resizedDetection);
+
+                            updateStatus('✅ Face detected! Descriptor length: ' + detection.descriptor.length, 'success');
+                            log('✅ Face detected! Descriptor: [' + Array.from(detection.descriptor).slice(0, 5).map(n => n.toFixed(4)).join(', ') + '...]');
+                        } else {
+                            updateStatus('⚠️ No face detected. Please face the camera directly.', 'warning');
+                        }
+                    }
+                }, 500);
+
+            } catch (error) {
+                updateStatus('❌ Error: ' + error.message, 'error');
+                log('❌ Error: ' + error.message);
+                document.getElementById('startBtn').disabled = false;
+            }
+        }
+
+        function stopTest() {
+            if (detectionInterval) {
+                clearInterval(detectionInterval);
+            }
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            updateStatus('⏹️ Test stopped', 'info');
+            log('Test stopped');
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+        }
+
+        async function checkDatabase() {
+            updateStatus('📊 Checking database...', 'info');
+            try {
+                const response = await fetch('api/recognize.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const result = await response.json();
+                
+                if (result.success) {
+                    updateStatus(`✅ Database OK: Found ${result.users.length} registered user(s)`, 'success');
+                    log(`Database has ${result.users.length} users: ` + result.users.map(u => u.name).join(', '));
+                } else {
+                    updateStatus('⚠️ ' + result.message, 'warning');
+                    log('Database check: ' + result.message);
+                }
+            } catch (error) {
+                updateStatus('❌ Database check failed: ' + error.message, 'error');
+                log('Database error: ' + error.message);
+            }
+        }
+
+        window.addEventListener('beforeunload', stopTest);
+    </script>
+</body>
+</html>
+

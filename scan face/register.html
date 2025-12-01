@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Registration - Face Recognition System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/modern.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <h1><i class="fas fa-user-plus"></i> User Registration</h1>
+        <div class="nav-links" style="margin: 8px 0 16px 0;">
+            <a href="index.html"><i class="fas fa-home"></i> Home</a> | 
+            <a href="recognize.html"><i class="fas fa-search"></i> Face Recognition</a> | 
+            <a href="admin.html"><i class="fas fa-user-shield"></i> Admin</a>
+        </div>
+        
+        <div class="status-message status-info">
+            <i class="fas fa-info-circle"></i> Please ensure your face is clearly visible with good lighting
+        </div>
+
+        <!-- Registration Form -->
+        <form id="registerForm">
+            <div class="form-group">
+                <label for="name"><i class="fas fa-user"></i> Name:</label>
+                <input type="text" id="name" name="name" required placeholder="Enter your name">
+            </div>
+
+            <div class="form-group">
+                <label for="age"><i class="fas fa-birthday-cake"></i> Age:</label>
+                <input type="number" id="age" name="age" required min="1" max="150" placeholder="Enter your age">
+            </div>
+
+            <div class="form-group">
+                <label for="phone"><i class="fas fa-phone"></i> Phone Number:</label>
+                <input type="tel" id="phone" name="phone" required pattern="[0-9]{10,15}" placeholder="Enter 10-15 digit phone number">
+            </div>
+
+            <div class="form-group">
+                <label for="ic"><i class="fas fa-id-card"></i> IC:</label>
+                <input type="text" id="ic" name="ic" required placeholder="Enter IC">
+            </div>
+
+            <div class="form-group">
+                <label for="sex"><i class="fas fa-venus-mars"></i> Gender:</label>
+                <select id="sex" name="sex" required>
+                    <option value="">Select gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="class"><i class="fas fa-school"></i> Class:</label>
+                <input type="text" id="class" name="class" required placeholder="Enter class e.g. CS101">
+            </div>
+
+            <div class="form-group">
+                <label for="subject"><i class="fas fa-book"></i> Subject:</label>
+                <select id="subject" name="subject" required>
+                    <option value="">Select subject</option>
+                    <option value="programming">Programming</option>
+                    <option value="electronic">Electronic</option>
+                    <option value="social media">Social Media</option>
+                </select>
+            </div>
+
+            <div class="btn-group">
+                <button type="button" id="startCameraBtn" class="btn btn-primary">
+                    <i class="fas fa-camera"></i> Start Camera
+                </button>
+                <button type="button" id="captureBtn" class="btn btn-success" disabled>
+                    <i class="fas fa-camera-retro"></i> Capture Photo
+                </button>
+            </div>
+        </form>
+
+        <!-- Status Message Area -->
+        <div id="statusMessage" class="hidden"></div>
+
+        <!-- Video Preview Area (moved to bottom) -->
+        <div class="video-container">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+
+    </div>
+
+    <!-- 引入face-api.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
+    <script src="js/face-detection.js"></script>
+    <script>
+        let cameraStarted = false;
+        let capturedPhoto = null;
+        let faceDescriptor = null;
+        let detectionInterval = null;
+        let detectionNoFaceInterval = null;
+        let lastFaceSeenAt = Date.now();
+        let noFaceWarned = false;
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const startCameraBtn = document.getElementById('startCameraBtn');
+        const captureBtn = document.getElementById('captureBtn');
+        const registerForm = document.getElementById('registerForm');
+        const statusMessage = document.getElementById('statusMessage');
+
+        // Display status message
+        function showMessage(message, type = 'info') {
+            statusMessage.className = `status-message status-${type}`;
+            statusMessage.innerHTML = `<i class="fas fa-${getIcon(type)}"></i> ${message}`;
+            statusMessage.classList.remove('hidden');
+        }
+
+        function getIcon(type) {
+            const icons = {
+                success: 'check-circle',
+                error: 'exclamation-circle',
+                info: 'info-circle',
+                warning: 'exclamation-triangle'
+            };
+            return icons[type] || 'info-circle';
+        }
+
+        // Start Camera
+        startCameraBtn.addEventListener('click', async () => {
+            try {
+                startCameraBtn.disabled = true;
+                startCameraBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting...';
+
+                // Load models
+                showMessage('Loading face recognition models, please wait...', 'info');
+                await faceService.loadModels();
+
+                // Start camera
+                showMessage('Starting camera...', 'info');
+                await faceService.startCamera(video);
+
+                cameraStarted = true;
+                startCameraBtn.innerHTML = '<i class="fas fa-video"></i> Camera Started';
+                startCameraBtn.style.background = '#28a745';
+                captureBtn.disabled = false;
+                
+                showMessage('Camera started. Please adjust position for clear face visibility', 'success');
+
+                // Start real-time detection
+                lastFaceSeenAt = Date.now();
+                noFaceWarned = false;
+                startRealTimeDetection();
+
+            } catch (error) {
+                console.error('Startup failed:', error);
+                showMessage(error.message || 'Failed to start camera', 'error');
+                startCameraBtn.disabled = false;
+                startCameraBtn.innerHTML = '<i class="fas fa-camera"></i> Start Camera';
+            }
+        });
+
+        // Real-time face detection
+        async function startRealTimeDetection() {
+            // Fast draw loop
+            detectionInterval = setInterval(async () => {
+                if (video.readyState === 4) {
+                    await faceService.detectAndDraw(video, canvas);
+                }
+            }, 100);
+
+            // Slow check loop to warn after 5s without a face
+            detectionNoFaceInterval = setInterval(async () => {
+                if (video.readyState !== 4) return;
+                try {
+                    const det = await faceService.detectFace(video);
+                    if (det) {
+                        lastFaceSeenAt = Date.now();
+                        if (noFaceWarned) { noFaceWarned = false; }
+                    } else {
+                        if (!noFaceWarned && (Date.now() - lastFaceSeenAt) >= 5000) {
+                            showMessage('No face detected for 5 seconds', 'warning');
+                            noFaceWarned = true;
+                        }
+                    }
+                } catch (_) { /* ignore detection errors in background */ }
+            }, 1000);
+        }
+
+        // Capture photo and register
+        captureBtn.addEventListener('click', async () => {
+            try {
+                captureBtn.disabled = true;
+                captureBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Detecting...';
+
+                showMessage('Detecting face, please hold still...', 'info');
+
+                // Detect face and get descriptor
+                const result = await faceService.detectFace(video);
+
+                if (!result) {
+                    showMessage('No face detected', 'error');
+                    captureBtn.disabled = false;
+                    captureBtn.innerHTML = '<i class="fas fa-camera-retro"></i> Capture Photo';
+                    return;
+                }
+
+                // Save face descriptor and photo
+                faceDescriptor = result.descriptor;
+                capturedPhoto = faceService.capturePhoto(video);
+
+                showMessage('Face detected successfully! Please fill in information and submit', 'success');
+
+                // Stop real-time detection
+                if (detectionInterval) { clearInterval(detectionInterval); detectionInterval = null; }
+                if (detectionNoFaceInterval) { clearInterval(detectionNoFaceInterval); detectionNoFaceInterval = null; }
+
+                // Update button state
+                captureBtn.innerHTML = '<i class="fas fa-check"></i> Photo Captured';
+                captureBtn.style.background = '#28a745';
+
+                // Enable submit
+                const submitBtn = document.createElement('button');
+                submitBtn.type = 'submit';
+                submitBtn.className = 'btn btn-primary';
+                submitBtn.innerHTML = '<i class="fas fa-user-check"></i> Submit Registration';
+                document.querySelector('.btn-group').appendChild(submitBtn);
+
+            } catch (error) {
+                console.error('Capture failed:', error);
+                showMessage('Capture failed: ' + error.message, 'error');
+                captureBtn.disabled = false;
+                captureBtn.innerHTML = '<i class="fas fa-camera-retro"></i> Capture Photo';
+            }
+        });
+
+        // Submit registration form
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!faceDescriptor || !capturedPhoto) {
+                showMessage('Please capture photo first to collect face data', 'error');
+                return;
+            }
+
+            const name = document.getElementById('name').value.trim();
+            const age = document.getElementById('age').value;
+            const phone = document.getElementById('phone').value.trim();
+            const ic = document.getElementById('ic').value.trim();
+            const sex = document.getElementById('sex').value;
+            const klass = document.getElementById('class').value.trim();
+            const subject = document.getElementById('subject').value;
+
+            if (!name || !age || !phone || !ic || !sex || !klass || !subject) {
+                showMessage('Please fill in all required fields', 'error');
+                return;
+            }
+
+            try {
+                // Show loading state
+                const submitBtn = registerForm.querySelector('button[type="submit"]');
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registering...';
+
+                showMessage('Submitting registration...', 'info');
+
+                // Prepare form data
+                const formData = new FormData();
+                formData.append('name', name);
+                formData.append('age', age);
+                formData.append('phone', phone);
+                formData.append('ic', ic);
+                formData.append('sex', sex);
+                formData.append('class', klass);
+                formData.append('subject', subject);
+                formData.append('face_descriptor', JSON.stringify(faceDescriptor));
+
+                // Convert base64 photo to Blob
+                const photoBlob = faceService.dataURLtoBlob(capturedPhoto);
+                formData.append('photo', photoBlob, 'photo.jpg');
+
+                // Send registration request
+                const response = await fetch('api/register.php', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    const sid = (result.data && result.data.student_id) ? result.data.student_id : '';
+                    const msg = sid ? `Registration successful! Your Student ID: ${sid}. Redirecting to recognition page in 2 seconds...` : 'Registration successful! Redirecting to recognition page in 2 seconds...';
+                    showMessage(msg, 'success');
+                    
+                    // Stop camera
+                    faceService.stopCamera();
+
+                    // Delayed redirect
+                    setTimeout(() => {
+                        window.location.href = 'recognize.html';
+                    }, 2000);
+                } else {
+                    showMessage('Registration failed: ' + result.message, 'error');
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="fas fa-user-check"></i> Submit Registration';
+                }
+
+            } catch (error) {
+                console.error('Registration failed:', error);
+                showMessage('Registration failed: ' + error.message, 'error');
+                const submitBtn = registerForm.querySelector('button[type="submit"]');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="fas fa-user-check"></i> Submit Registration';
+                }
+            }
+        });
+
+        // Stop camera on page unload
+        window.addEventListener('beforeunload', () => {
+            faceService.stopCamera();
+            if (detectionInterval) { clearInterval(detectionInterval); detectionInterval = null; }
+            if (detectionNoFaceInterval) { clearInterval(detectionNoFaceInterval); detectionNoFaceInterval = null; }
+        });
+    </script>
+</body>
+</html>
+

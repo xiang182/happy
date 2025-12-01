@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Download Face Models - Offline Setup</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .container {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            color: #667eea;
+            text-align: center;
+        }
+        .info-box {
+            background: #e3f2fd;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            border-left: 4px solid #2196F3;
+        }
+        .success-box {
+            background: #e8f5e9;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            border-left: 4px solid #4CAF50;
+        }
+        .warning-box {
+            background: #fff3cd;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            border-left: 4px solid #ffc107;
+        }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .model-list {
+            list-style: none;
+            padding: 0;
+        }
+        .model-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #f5f5f5;
+            border-radius: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .status {
+            font-weight: bold;
+        }
+        .status.pending { color: #666; }
+        .status.downloading { color: #2196F3; }
+        .status.success { color: #4CAF50; }
+        .status.error { color: #f44336; }
+        code {
+            background: #f5f5f5;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+        }
+        pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 20px;
+            border-radius: 10px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📦 Face Recognition Models Setup</h1>
+
+        <div class="success-box">
+            <h3>✅ Good News!</h3>
+            <p><strong>Your system is already configured to use CDN models.</strong></p>
+            <p>Models will be automatically downloaded from the internet when you use the system. This is the recommended approach as it:</p>
+            <ul>
+                <li>✓ Doesn't require manual setup</li>
+                <li>✓ Always uses the latest models</li>
+                <li>✓ Saves local disk space</li>
+            </ul>
+        </div>
+
+        <div class="info-box">
+            <h3>ℹ️ Current Configuration</h3>
+            <p>Model source: <code>https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model</code></p>
+            <p>Loading method: <strong>Automatic from CDN</strong></p>
+            <p>Internet required: <strong>Yes (only during first load per session)</strong></p>
+        </div>
+
+        <div class="warning-box">
+            <h3>🔌 Want Offline Mode?</h3>
+            <p>If you need the system to work without internet, you can download models locally.</p>
+            <button onclick="showOfflineInstructions()">📥 Show Offline Setup Instructions</button>
+        </div>
+
+        <div id="offlineInstructions" style="display: none; margin-top: 20px;">
+            <h2>Offline Setup Instructions</h2>
+            
+            <h3>Option 1: Manual Download (Recommended)</h3>
+            <ol>
+                <li>Create a <code>models</code> folder in your project: <code>C:\xampp\htdocs\scan face\models</code></li>
+                <li>Download models from GitHub:
+                    <ul class="model-list">
+                        <li class="model-item">
+                            <span>tiny_face_detector</span>
+                            <a href="https://github.com/vladmandic/face-api/tree/master/model/tiny_face_detector_model-weights_manifest.json" target="_blank">Download</a>
+                        </li>
+                        <li class="model-item">
+                            <span>face_landmark_68</span>
+                            <a href="https://github.com/vladmandic/face-api/tree/master/model/face_landmark_68_model-weights_manifest.json" target="_blank">Download</a>
+                        </li>
+                        <li class="model-item">
+                            <span>face_recognition</span>
+                            <a href="https://github.com/vladmandic/face-api/tree/master/model/face_recognition_model-weights_manifest.json" target="_blank">Download</a>
+                        </li>
+                        <li class="model-item">
+                            <span>ssd_mobilenetv1</span>
+                            <a href="https://github.com/vladmandic/face-api/tree/master/model/ssd_mobilenetv1_model-weights_manifest.json" target="_blank">Download</a>
+                        </li>
+                    </ul>
+                </li>
+                <li>Update <code>js/face-detection.js</code>:
+<pre>// Change this line:
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+
+// To this:
+const MODEL_URL = './models';</pre>
+                </li>
+            </ol>
+
+            <h3>Option 2: PowerShell Script</h3>
+            <p>Run this in PowerShell (as Administrator):</p>
+<pre>cd "C:\xampp\htdocs\scan face"
+New-Item -ItemType Directory -Force -Path models
+cd models
+
+$baseUrl = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/"
+$models = @(
+    "tiny_face_detector_model-weights_manifest.json",
+    "face_landmark_68_model-weights_manifest.json",
+    "face_recognition_model-weights_manifest.json",
+    "ssd_mobilenetv1_model-weights_manifest.json"
+)
+
+foreach ($model in $models) {
+    Write-Host "Downloading $model..."
+    Invoke-WebRequest -Uri "$baseUrl$model" -OutFile $model
+}
+
+Write-Host "Models downloaded successfully!"</pre>
+        </div>
+
+        <hr style="margin: 30px 0;">
+
+        <div style="text-align: center;">
+            <h3>🧪 Test Your System</h3>
+            <button onclick="location.href='test_system.html'">🔍 System Test</button>
+            <button onclick="location.href='register.html'">📝 Register</button>
+            <button onclick="location.href='recognize.html'">🎯 Recognition</button>
+            <button onclick="location.href='index.html'">🏠 Home</button>
+        </div>
+    </div>
+
+    <script>
+        function showOfflineInstructions() {
+            document.getElementById('offlineInstructions').style.display = 'block';
+            event.target.style.display = 'none';
+        }
+    </script>
+</body>
+</html>
+

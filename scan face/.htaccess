@@ -1,0 +1,15 @@
+# Apache Configuration File for Apache 2.4+
+# Face Recognition System
+
+# Allow Cross-Origin Requests
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+    Header set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+    Header set Access-Control-Allow-Headers "Content-Type, Authorization"
+</IfModule>
+
+# Default index files
+DirectoryIndex index.html index.php
+
+# 404 Error handling (optional)
+# ErrorDocument 404 /scan%20face/index.html

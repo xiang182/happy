@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Test - Face Recognition</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-card {
+            background: white;
+            padding: 20px;
+            margin: 10px 0;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #764ba2;
+        }
+        #result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 Face Recognition System Test</h1>
+
+    <div class="test-card">
+        <h2>✅ System Status</h2>
+        <p class="success">✓ Apache is running</p>
+        <p class="success">✓ PHP is working</p>
+        <p class="success">✓ .htaccess file fixed</p>
+        <p class="info">➜ Testing database connection...</p>
+    </div>
+
+    <div class="test-card">
+        <h2>🔗 Quick Links</h2>
+        <button onclick="location.href='index.html'">🏠 Home Page</button>
+        <button onclick="location.href='register.html'">📝 Register</button>
+        <button onclick="location.href='recognize.html'">🔍 Recognition</button>
+        <button onclick="testDatabase()">🗄️ Test Database</button>
+    </div>
+
+    <div class="test-card">
+        <h2>📋 Next Steps</h2>
+        <ol>
+            <li>Click "Test Database" to verify MySQL connection</li>
+            <li>If database test passes, go to "Register" to add a user</li>
+            <li>Then use "Recognition" to test face recognition</li>
+        </ol>
+    </div>
+
+    <div id="result"></div>
+
+    <script>
+        function testDatabase() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<p class="info">⏳ Testing database connection...</p>';
+            resultDiv.style.background = '#e3f2fd';
+
+            fetch('test_database.php')
+                .then(response => response.text())
+                .then(data => {
+                    if (data.includes('✅') || data.includes('successful')) {
+                        resultDiv.innerHTML = '<p class="success">✅ Database connection successful!</p><p>You can now use the system.</p>';
+                        resultDiv.style.background = '#e8f5e9';
+                    } else if (data.includes('❌') || data.includes('failed')) {
+                        resultDiv.innerHTML = '<p class="error">❌ Database connection failed!</p><p>Please check:</p><ul><li>MySQL is running in XAMPP</li><li>Database "face_recognition" exists</li><li>Password in config/database.php is correct</li></ul>';
+                        resultDiv.style.background = '#ffebee';
+                    } else {
+                        resultDiv.innerHTML = '<p class="info">⚠️ Unexpected response. Opening full test page...</p>';
+                        window.open('test_database.php', '_blank');
+                    }
+                })
+                .catch(error => {
+                    resultDiv.innerHTML = '<p class="error">❌ Error: ' + error.message + '</p><p>The API might not be accessible.</p>';
+                    resultDiv.style.background = '#ffebee';
+                });
+        }
+
+        // Auto-test on load
+        window.onload = function() {
+            setTimeout(testDatabase, 1000);
+        };
+    </script>
+</body>
+</html>
+

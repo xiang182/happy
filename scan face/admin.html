@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin - Attendance Dashboard</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/modern.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    .filters { display:flex; gap:12px; flex-wrap: wrap; margin: 12px 0; }
+    .filters .form-group { min-width: 200px; }
+    .summary-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-top: 12px; }
+    .card { border:1px solid var(--border); border-radius:14px; padding:12px; background:linear-gradient(180deg,#0e1630 0%,#0b1224 100%); }
+    .card h3 { margin-top:0; display:flex; align-items:center; gap:8px; color:var(--text); }
+    .list { max-height: 360px; overflow:auto; border-top:1px dashed var(--border); margin-top: 8px; padding-top: 8px; }
+    .list-item { display:flex; justify-content: space-between; padding:6px 0; border-bottom:1px solid var(--border); font-size: 14px; color:var(--text); }
+    .badge { display:inline-block; padding:2px 8px; border-radius:9999px; font-size:12px; }
+    .badge.success { background:rgba(34,197,94,.15); color:#bbf7d0; }
+    .badge.warning { background:rgba(245,158,11,.15); color:#fde68a; }
+    .badge.gray { background:rgba(148,163,184,.15); color:#e2e8f0; }
+    .toolbar { display:flex; gap:8px; align-items:center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1><i class="fas fa-user-shield"></i> Attendance Admin</h1>
+    <div class="nav-links" style="margin: 8px 0 16px 0;">
+      <a href="index.html"><i class="fas fa-home"></i> Home</a> |
+      <a href="recognize.html"><i class="fas fa-search"></i> Recognize</a> |
+      <a href="register.html"><i class="fas fa-user-plus"></i> Register</a> |
+      <a href="manage-students.html"><i class="fas fa-users-cog"></i> Manage Students</a>
+    </div>
+
+    <div id="statusMessage" class="hidden"></div>
+
+    <div class="filters">
+      <div class="form-group">
+        <label for="date"><i class="fas fa-calendar"></i> Date</label>
+        <input type="date" id="date" />
+      </div>
+      <div class="form-group">
+        <label for="class"><i class="fas fa-school"></i> Class</label>
+        <input type="text" id="class" placeholder="Optional e.g. CS101" />
+      </div>
+      <div class="form-group">
+        <label for="subject"><i class="fas fa-book"></i> Subject</label>
+        <select id="subject">
+          <option value="">All subjects</option>
+          <option value="programming">Programming</option>
+          <option value="electronic">Electronic</option>
+          <option value="social media">Social Media</option>
+        </select>
+      </div>
+      <div class="toolbar">
+        <button id="refreshBtn" class="btn btn-primary"><i class="fas fa-rotate"></i> Refresh</button>
+        <button id="exportBtn" class="btn btn-secondary"><i class="fas fa-file-export"></i> Export CSV</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px; padding:12px;">
+      <h3><i class="fas fa-id-card"></i> Manual Check-in (Student ID)</h3>
+      <div class="filters">
+        <div class="form-group">
+          <label for="manualSid"><i class="fas fa-hashtag"></i> Student ID</label>
+          <input type="text" id="manualSid" placeholder="e.g. SIDABCDEFG" />
+        </div>
+        <div class="toolbar">
+          <button id="manualCheckinBtn" class="btn btn-primary"><i class="fas fa-sign-in-alt"></i> Check-in</button>
+        </div>
+      </div>
+      <div class="small">Use when camera scan is unavailable. Enter the student's unique ID issued at registration.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px; padding:12px;">
+      <h3><i class="fas fa-gear"></i> Attendance Settings</h3>
+      <div class="filters">
+        <div class="form-group">
+          <label for="checkinCutoff"><i class="fas fa-sign-in-alt"></i> Check-in cutoff</label>
+          <input type="time" id="checkinCutoff" />
+        </div>
+        <div class="form-group">
+          <label for="checkoutCutoff"><i class="fas fa-sign-out-alt"></i> Check-out cutoff</label>
+          <input type="time" id="checkoutCutoff" />
+        </div>
+        <div class="toolbar">
+          <button id="saveSettingsBtn" class="btn btn-primary"><i class="fas fa-save"></i> Save Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <div class="card">
+        <h3><i class="fas fa-check-circle"></i> On Time <span id="countOnTime" class="badge success">0</span></h3>
+        <div id="listOnTime" class="list"></div>
+      </div>
+      <div class="card">
+        <h3><i class="fas fa-clock"></i> Late <span id="countLate" class="badge warning">0</span></h3>
+        <div id="listLate" class="list"></div>
+      </div>
+      <div class="card">
+        <h3><i class="fas fa-user-xmark"></i> Absent <span id="countAbsent" class="badge gray">0</span></h3>
+        <div id="listAbsent" class="list"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3><i class="fas fa-chart-line"></i> Analytics</h3>
+      <div class="summary-grid">
+        <div>
+          <canvas id="chartStatusBar" height="160"></canvas>
+        </div>
+        <div>
+          <canvas id="chartGenderPie" height="160"></canvas>
+        </div>
+        <div>
+          <canvas id="chartCheckinLine" height="160"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const statusMessage = document.getElementById('statusMessage');
+    const dateEl = document.getElementById('date');
+    const classEl = document.getElementById('class');
+    const subjectEl = document.getElementById('subject');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const manualSidEl = document.getElementById('manualSid');
+    const manualCheckinBtn = document.getElementById('manualCheckinBtn');
+
+    const listOnTime = document.getElementById('listOnTime');
+    const listLate = document.getElementById('listLate');
+    const listAbsent = document.getElementById('listAbsent');
+
+    const countOnTime = document.getElementById('countOnTime');
+    const countLate = document.getElementById('countLate');
+    const countAbsent = document.getElementById('countAbsent');
+
+    // Settings elements
+    const checkinCutoffEl = document.getElementById('checkinCutoff');
+    const checkoutCutoffEl = document.getElementById('checkoutCutoff');
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+
+    // Load settings from backend
+    async function loadSettings(){
+      try{
+        const res = await fetch('api/attendance_settings.php');
+        const data = await res.json();
+        if(!data.success) throw new Error(data.message||'Failed to load settings');
+        const s = data.data || {};
+        checkinCutoffEl.value = (s.checkin_cutoff||'09:00:00').slice(0,5);
+        checkoutCutoffEl.value = (s.checkout_cutoff||'17:00:00').slice(0,5);
+      }catch(e){
+        console.error(e);
+        showMessage('Failed to load settings','error');
+      }
+    }
+
+    // Save settings to backend
+    async function saveSettings(){
+      try{
+        const form = new URLSearchParams();
+        form.set('checkin_cutoff', checkinCutoffEl.value);
+        form.set('checkout_cutoff', checkoutCutoffEl.value);
+        const res = await fetch('api/attendance_settings.php',{
+          method:'POST',
+          headers:{'Content-Type':'application/x-www-form-urlencoded'},
+          body: form.toString()
+        });
+        const text = await res.text();
+        let data;
+        try { data = JSON.parse(text); } catch(_) { data = { success:false, message:text || 'Unexpected response' }; }
+        if(!data.success) throw new Error(data.message||'Save failed');
+        showMessage('Settings saved','success');
+      }catch(e){
+        console.error(e);
+        showMessage('Failed to save settings: ' + (e.message||''),'error');
+      }
+    }
+
+    function showMessage(message, type = 'info') {
+      statusMessage.className = `status-message status-${type}`;
+      statusMessage.innerHTML = `<i class="fas fa-${getIcon(type)}"></i> ${message}`;
+      statusMessage.classList.remove('hidden');
+    }
+
+    function getIcon(type) {
+      const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' };
+      return icons[type] || 'info-circle';
+    }
+
+    function todayStr() {
+      const d = new Date();
+      const m = (d.getMonth() + 1).toString().padStart(2, '0');
+      const day = d.getDate().toString().padStart(2, '0');
+      return `${d.getFullYear()}-${m}-${day}`;
+    }
+
+    async function loadSummary() {
+      try {
+        const params = new URLSearchParams();
+        params.set('date', dateEl.value || todayStr());
+        if (classEl.value) params.set('class', classEl.value.trim());
+        if (subjectEl.value) params.set('subject', subjectEl.value);
+
+        const res = await fetch('api/attendance_summary.php?' + params.toString(), { method: 'GET' });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || 'Failed to load');
+
+        renderList(listOnTime, data.data.on_time, 'on_time');
+        renderList(listLate, data.data.late, 'late');
+        renderList(listAbsent, data.data.absent, 'absent');
+
+        countOnTime.textContent = data.data.on_time.length;
+        countLate.textContent = data.data.late.length;
+        countAbsent.textContent = data.data.absent.length;
+
+        updateCharts(data.data);
+
+        showMessage(`Loaded summary for ${data.filters.date}`, 'success');
+      } catch (e) {
+        console.error(e);
+        showMessage('Failed to load summary', 'error');
+      }
+    }
+
+    function renderList(container, rows, type) {
+      container.innerHTML = '';
+      if (!rows || rows.length === 0) {
+        container.innerHTML = '<div class="list-item">No records</div>';
+        return;
+      }
+      rows.forEach(r => {
+        const time = r.time_in ? r.time_in : '-';
+        const badge = type === 'on_time' ? 'success' : (type === 'late' ? 'warning' : 'gray');
+        const label = type === 'on_time' ? 'On Time' : (type === 'late' ? 'Late' : 'Absent');
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.innerHTML = `
+          <div>
+            <div><strong>${r.name}</strong></div>
+            <div style="color:#6b7280; font-size:12px;">IC: ${r.ic || '-'} | Gender: ${r.sex || '-'} | Class: ${r.class || '-'} | Subject: ${r.subject || '-'}</div>
+          </div>
+          <div style="text-align:right;">
+            <div>${time}</div>
+            <div class="badge ${badge}">${label}</div>
+            ${r.att_id ? `<button class="btn btn-secondary btn-sm delete-att" data-id="${r.att_id}" title="Delete"><i class="fas fa-trash"></i></button>` : ''}
+          </div>
+        `;
+        container.appendChild(item);
+        const delBtn = item.querySelector('.delete-att');
+        if (delBtn) {
+          delBtn.addEventListener('click', ()=> deleteAttendance(delBtn.getAttribute('data-id')));
+        }
+      });
+    }
+
+    async function deleteAttendance(id) {
+      try {
+        const res = await fetch('api/attendance_delete.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `id=${id}`
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || 'Failed to delete attendance');
+        showMessage('Attendance deleted', 'success');
+        loadSummary();
+      } catch (e) {
+        console.error(e);
+        showMessage('Failed to delete attendance: ' + (e.message || ''), 'error');
+      }
+    }
+
+    // Charts
+    let chartStatusBar, chartGenderPie, chartCheckinLine;
+    function destroyChart(c){ if (c) { c.destroy(); } }
+
+    function updateCharts(summary){
+      const onTime = summary.on_time || [];
+      const late = summary.late || [];
+      const absent = summary.absent || [];
+
+      // Bar: status counts
+      const statusCounts = [onTime.length, late.length, absent.length];
+      const barCtx = document.getElementById('chartStatusBar');
+      destroyChart(chartStatusBar);
+      chartStatusBar = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: ['On Time','Late','Absent'],
+          datasets: [{
+            label: 'Count',
+            data: statusCounts,
+            backgroundColor: ['#22c55e','#f59e0b','#94a3b8']
+          }]
+        },
+        options: {
+          plugins:{ legend:{ display:false } },
+          scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } }
+        }
+      });
+
+      // Pie: gender distribution among present (on time + late)
+      const present = [...onTime, ...late];
+      const genders = { Male:0, Female:0, Unknown:0 };
+      present.forEach(r=>{
+        const s = (r.sex||'').trim();
+        if (s.toLowerCase()==='male') genders.Male++;
+        else if (s.toLowerCase()==='female') genders.Female++;
+        else genders.Unknown++;
+      });
+      const pieCtx = document.getElementById('chartGenderPie');
+      destroyChart(chartGenderPie);
+      chartGenderPie = new Chart(pieCtx, {
+        type: 'pie',
+        data: {
+          labels: ['Male','Female','Unknown'],
+          datasets:[{ data:[genders.Male,genders.Female,genders.Unknown], backgroundColor:['#60a5fa','#f472b6','#a78bfa'] }]
+        },
+        options: { plugins:{ legend:{ position:'bottom' } } }
+      });
+
+      // Line: check-ins by hour for present
+      const hours = new Array(24).fill(0);
+      present.forEach(r=>{
+        const t = r.time_in || '';
+        const h = parseInt((t.split(':')[0]||'').padStart(2,'0'),10);
+        if (!isNaN(h) && h>=0 && h<24) hours[h]++;
+      });
+      const labels = Array.from({length:24}, (_,i)=> i.toString().padStart(2,'0')+':00');
+      const lineCtx = document.getElementById('chartCheckinLine');
+      destroyChart(chartCheckinLine);
+      chartCheckinLine = new Chart(lineCtx, {
+        type: 'line',
+        data: { labels, datasets:[{ label:'Check-ins by Hour', data: hours, borderColor:'#38bdf8', backgroundColor:'rgba(56,189,248,.2)', tension:.3, fill:true }] },
+        options: { plugins:{ legend:{ position:'bottom' } }, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 } } } }
+      });
+    }
+
+    function exportCSV() {
+      const rows = [];
+      function pushRows(list, status) {
+        list.forEach(r => rows.push({
+          name: r.name, ic: r.ic || '', sex: r.sex || '', class: r.class || '', subject: r.subject || '', time_in: r.time_in || '', status
+        }));
+      }
+      const onTime = Array.from(listOnTime.querySelectorAll('.list-item')).length ? JSON.parse(sessionStorage.getItem('on_time') || '[]') : [];
+      const late = Array.from(listLate.querySelectorAll('.list-item')).length ? JSON.parse(sessionStorage.getItem('late') || '[]') : [];
+      const absent = Array.from(listAbsent.querySelectorAll('.list-item')).length ? JSON.parse(sessionStorage.getItem('absent') || '[]') : [];
+
+      // If session storage not used, rebuild from DOM minimal
+      const csv = [];
+      csv.push(['Name','IC','Gender','Class','Subject','Time In','Status'].join(','));
+      function text(el, sel, def='') { const e = el.querySelector(sel); return e ? e.textContent.trim() : def; }
+      document.querySelectorAll('#listOnTime .list-item, #listLate .list-item, #listAbsent .list-item').forEach(el => {
+        const leftTop = text(el, 'div strong');
+        const meta = text(el, 'div div:nth-child(2)');
+        const parts = { ic:'', sex:'', class:'', subject:'' };
+        meta.split('|').forEach(p => {
+          const [k,v] = p.split(':').map(s => s && s.trim());
+          if (!k) return; const kk = k.toLowerCase();
+          if (kk === 'ic') parts.ic = v || '';
+          if (kk === 'gender') parts.sex = v || '';
+          if (kk === 'class') parts.class = v || '';
+          if (kk === 'subject') parts.subject = v || '';
+        });
+        const time = text(el, 'div:nth-child(2) div:nth-child(1)');
+        const status = text(el, 'div:nth-child(2) .badge');
+        csv.push([leftTop, parts.ic, parts.sex, parts.class, parts.subject, time, status].map(v => '"' + (v || '') + '"').join(','));
+      });
+
+      const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `attendance_${dateEl.value || todayStr()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    refreshBtn.addEventListener('click', loadSummary);
+    saveSettingsBtn.addEventListener('click', saveSettings);
+    exportBtn.addEventListener('click', exportCSV);
+    manualCheckinBtn.addEventListener('click', manualCheckin);
+
+    async function manualCheckin(){
+      const sid = (manualSidEl.value||'').trim();
+      if (!sid) { showMessage('Please enter a Student ID','error'); return; }
+      try{
+        const res = await fetch('api/attendance_checkin_by_sid.php', {
+          method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ student_id: sid })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message||'Manual check-in failed');
+        showMessage(`Manual check-in successful for ${data.data.user.name}`, 'success');
+        manualSidEl.value='';
+        loadSummary();
+      }catch(e){
+        console.error(e);
+        showMessage('Manual check-in failed: ' + (e.message||''), 'error');
+      }
+    }
+
+    // Init date and load
+    dateEl.valueAsDate = new Date();
+    loadSettings().then(loadSummary);
+  </script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Recognition - Face Recognition System</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/modern.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <h1><i class="fas fa-search"></i> Face Recognition</h1>
+        <div class="nav-links" style="margin: 8px 0 16px 0;">
+            <a href="index.html"><i class="fas fa-home"></i> Home</a> | 
+            <a href="register.html"><i class="fas fa-user-plus"></i> User Registration</a> | 
+            <a href="admin.html"><i class="fas fa-user-shield"></i> Admin</a>
+        </div>
+        
+        <div class="status-message status-info">
+            <i class="fas fa-info-circle"></i> Point your face to the camera for recognition
+        </div>
+
+        <!-- Video Preview Area -->
+        <div class="video-container">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="btn-group">
+            <button type="button" id="startCameraBtn" class="btn btn-primary">
+                <i class="fas fa-camera"></i> Start Camera
+            </button>
+            <button type="button" id="recognizeBtn" class="btn btn-success" disabled>
+                <i class="fas fa-search"></i> Start Recognition
+            </button>
+            <button type="button" id="stopBtn" class="btn btn-secondary" disabled>
+                <i class="fas fa-stop"></i> Stop Recognition
+            </button>
+        </div>
+
+        <!-- Status Message Area -->
+        <div id="statusMessage" class="hidden"></div>
+
+        <!-- Recognition Result Area -->
+        <div id="resultCard" class="hidden"></div>
+
+    </div>
+
+    <!-- Include face-api.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
+    <script src="js/face-detection.js"></script>
+    <script>
+        let cameraStarted = false;
+        let recognizing = false;
+        let recognitionInterval = null;
+        let unknownWarned = false;
+        let allUsers = [];
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const startCameraBtn = document.getElementById('startCameraBtn');
+        const recognizeBtn = document.getElementById('recognizeBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const statusMessage = document.getElementById('statusMessage');
+        const resultCard = document.getElementById('resultCard');
+
+        // Display status message
+        function showMessage(message, type = 'info') {
+            statusMessage.className = `status-message status-${type}`;
+            statusMessage.innerHTML = `<i class="fas fa-${getIcon(type)}"></i> ${message}`;
+            statusMessage.classList.remove('hidden');
+        }
+
+        function getIcon(type) {
+            const icons = {
+                success: 'check-circle',
+                error: 'exclamation-circle',
+                info: 'info-circle',
+                warning: 'exclamation-triangle'
+            };
+            return icons[type] || 'info-circle';
+        }
+
+        // Display recognition result
+        function showResult(user) {
+            resultCard.innerHTML = `
+                <div class="result-card">
+                    <h2><i class="fas fa-user-check"></i> Recognition Successful</h2>
+                    <div class="result-content">
+                        <div class="result-photo">
+                            <img src="${user.photo}" alt="${user.name}">
+                        </div>
+                        <div class="result-info">
+                            <p><i class="fas fa-user"></i> <strong>Name:</strong> ${user.name}</p>
+                            <p><i class="fas fa-birthday-cake"></i> <strong>Age:</strong> ${user.age} years old</p>
+                            <p><i class="fas fa-phone"></i> <strong>Phone:</strong> ${user.phone}</p>
+                            <div class="confidence-badge">
+                                <i class="fas fa-chart-line"></i> Confidence: ${user.confidence}%
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            resultCard.classList.remove('hidden');
+
+            // Log recognition
+            logRecognition(user.id, user.confidence);
+
+            // Attendance check-in
+            checkInAttendance(user.id);
+        }
+
+        // Log recognition to database
+        async function logRecognition(userId, confidence) {
+            try {
+                await fetch('api/log_recognition.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        confidence: confidence
+                    })
+                });
+            } catch (error) {
+                console.error('Failed to log recognition:', error);
+            }
+        }
+
+        // Attendance check-in
+        async function checkInAttendance(userId) {
+            try {
+                const res = await fetch('api/attendance_checkin.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ user_id: userId })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    const att = data.data.attendance;
+                    const statusText = att.status === 'late' ? 'Late' : 'On Time';
+                    showMessage(`Check-in recorded: ${att.time_in} (${statusText})`, att.status === 'late' ? 'warning' : 'success');
+                } else {
+                    showMessage(data.message || 'Attendance check-in failed', 'error');
+                }
+            } catch (err) {
+                console.error('Attendance check-in error:', err);
+                showMessage('Attendance check-in error', 'error');
+            }
+        }
+
+        // Start Camera
+        startCameraBtn.addEventListener('click', async () => {
+            try {
+                startCameraBtn.disabled = true;
+                startCameraBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Starting...';
+
+                // Load models
+                showMessage('Loading face recognition models, please wait...', 'info');
+                await faceService.loadModels();
+
+                // Start camera
+                showMessage('Starting camera...', 'info');
+                await faceService.startCamera(video);
+
+                // Get all user data
+                showMessage('Loading user data...', 'info');
+                const response = await fetch('api/recognize.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({})
+                });
+
+                const result = await response.json();
+                
+                if (!result.success) {
+                    throw new Error(result.message);
+                }
+
+                allUsers = result.users;
+
+                if (allUsers.length === 0) {
+                    showMessage('No registered users in system. Please register first', 'warning');
+                    startCameraBtn.disabled = false;
+                    startCameraBtn.innerHTML = '<i class="fas fa-camera"></i> Start Camera';
+                    return;
+                }
+
+                cameraStarted = true;
+                startCameraBtn.innerHTML = '<i class="fas fa-video"></i> Camera Started';
+                startCameraBtn.style.background = '#28a745';
+                recognizeBtn.disabled = false;
+                
+                showMessage(`Camera started. Loaded ${allUsers.length} user(s) data`, 'success');
+
+                // Auto start recognition
+                startRecognition();
+
+            } catch (error) {
+                console.error('Startup failed:', error);
+                showMessage(error.message || 'Startup failed', 'error');
+                startCameraBtn.disabled = false;
+                startCameraBtn.innerHTML = '<i class="fas fa-camera"></i> Start Camera';
+            }
+        });
+
+        function startRecognition(){
+            if (recognizing) return;
+            recognizing = true;
+            recognizeBtn.disabled = true;
+            stopBtn.disabled = false;
+            resultCard.classList.add('hidden');
+            showMessage('Recognizing... Please point your face to the camera', 'info');
+            recognitionInterval = setInterval(async () => {
+                if (video.readyState === 4) {
+                    await faceService.detectAndDraw(video, canvas);
+                    const result = await faceService.detectFace(video);
+                    if (result) {
+                        const match = faceService.findBestMatch(result.descriptor, allUsers);
+                        if (match) {
+                            showMessage('Recognition successful!', 'success');
+                            showResult(match);
+                            stopRecognition();
+                        } else {
+                            if (!unknownWarned) { showMessage('User is not registered', 'error'); unknownWarned = true; setTimeout(()=> unknownWarned = false, 3000); }
+                        }
+                    }
+                }
+            }, 500);
+        }
+
+        // Start Recognition (manual trigger remains)
+        recognizeBtn.addEventListener('click', startRecognition);
+
+        // Stop Recognition
+        stopBtn.addEventListener('click', () => {
+            stopRecognition();
+        });
+
+        function stopRecognition() {
+            recognizing = false;
+            recognizeBtn.disabled = false;
+            stopBtn.disabled = true;
+            unknownWarned = false;
+
+            if (recognitionInterval) {
+                clearInterval(recognitionInterval);
+                recognitionInterval = null;
+            }
+
+            // Clear canvas
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (!resultCard.classList.contains('hidden')) {
+                showMessage('Recognition completed', 'success');
+            } else {
+                showMessage('Recognition stopped', 'info');
+            }
+        }
+
+        // Stop camera on page unload
+        window.addEventListener('beforeunload', () => {
+            faceService.stopCamera();
+            if (recognitionInterval) {
+                clearInterval(recognitionInterval);
+            }
+        });
+    </script>
+</body>
+</html>
